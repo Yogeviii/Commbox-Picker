@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Commbox Conversation File Downloader",
+  "name": "Commbox Conversation PDF Downloader",
   "version": "1.0.0",
-  "description": "Click the extension, then click one file/message in a Commbox conversation to download all PDFs and JPG/PNG images from that same conversation.",
+  "description": "Click the extension, then click one PDF/message in a Commbox conversation to download all PDFs from that same conversation.",
   "permissions": ["downloads", "activeTab", "scripting", "tabs"],
   "host_permissions": ["https://davidshield.commbox.io/*"],
   "background": {
@@ -16,6 +16,6 @@
     }
   ],
   "action": {
-    "default_title": "Pick Commbox conversation files"
+    "default_title": "Pick Commbox conversation PDF"
   }
 }

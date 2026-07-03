@@ -1,4 +1,4 @@
-Commbox Conversation File Downloader
+Commbox Conversation PDF Downloader
 
 How to install:
 1. Extract this ZIP.
@@ -10,13 +10,12 @@ How to install:
 How to use:
 1. Open the relevant Commbox conversation.
 2. Click the extension icon.
-3. Click one file/message inside the target conversation.
-4. The extension downloads all PDFs and JPG/PNG images found inside that same conversation container.
+3. Click one PDF/message inside the target conversation.
+4. The extension downloads all PDFs found inside that same conversation container.
 
 Optional:
-- Hold Alt while clicking the file/message to open the matched files in background tabs instead of downloading them.
+- Hold Alt while clicking the PDF/message to open the PDFs in background tabs instead of downloading them.
 
 Notes:
 - This extension is scoped to https://davidshield.commbox.io/* only.
-- Files are saved under: Commbox Files/<conversation-id>_<date>/
-- JPG/PNG images attached to notes/remarks are included when Commbox exposes them through its media preview link.
+- Files are saved under: Commbox PDFs/<conversation-id>_<date>/

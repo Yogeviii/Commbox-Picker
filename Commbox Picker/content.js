@@ -1,32 +1,13 @@
 (() => {
-  if (window.__commboxFilePickerLoaded) return;
-  window.__commboxFilePickerLoaded = true;
+  if (window.__commboxPdfPickerLoaded) return;
   window.__commboxPdfPickerLoaded = true;
 
   let armed = false;
   let overlay = null;
+  let coolButton = null;
 
-  const EXTENSION_RE = /\.(pdf|jpe?g|png)(?=$|[?#&=;:%/\\-])/i;
-  const TEXT_EXTENSION_RE = /(?:^|[\s"'()[\]{}<>])([^\\/:*?"<>|\r\n]*?\.(pdf|jpe?g|png))\b/i;
-  const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png"]);
-  const IMAGE_ATTRIBUTE_NAMES = [
-    "data-full-src",
-    "data-fullsrc",
-    "data-original",
-    "data-large",
-    "data-image",
-    "data-url",
-    "data-src",
-    "src"
-  ];
-  const MEDIA_BOX_ATTRIBUTE_NAMES = [
-    "mediabox_src",
-    "mediaBox_src",
-    "data-mediabox-src",
-    "data-mediabox_src",
-    "data-media-src",
-    "data-preview-src"
-  ];
+  const PDF_RE = /\.pdf(?:[?#].*)?$/i;
+  const FILE_RE = /\.(?:pdf|jpe?g|png|gif|webp|bmp|tiff?)(?:[?#].*)?$/i;
 
   function showOverlay(text) {
     removeOverlay();
@@ -54,6 +35,50 @@
     overlay = null;
   }
 
+  function addCoolButton() {
+    if (coolButton) return;
+
+    coolButton = document.createElement("button");
+    coolButton.type = "button";
+    coolButton.textContent = "cool button";
+    coolButton.title = "cool button";
+    Object.assign(coolButton.style, {
+      position: "fixed",
+      right: "18px",
+      bottom: "18px",
+      zIndex: "2147483647",
+      border: "0",
+      borderRadius: "999px",
+      padding: "12px 18px",
+      background: "linear-gradient(135deg, #00d2ff, #3a7bd5)",
+      color: "#fff",
+      font: "700 14px/1 Arial, sans-serif",
+      letterSpacing: "0",
+      boxShadow: "0 10px 24px rgba(0, 91, 187, .35)",
+      cursor: "pointer",
+      transition: "transform .16s ease, box-shadow .16s ease, filter .16s ease"
+    });
+
+    coolButton.addEventListener("mouseenter", () => {
+      coolButton.style.transform = "translateY(-2px) scale(1.03)";
+      coolButton.style.boxShadow = "0 14px 30px rgba(0, 91, 187, .45)";
+      coolButton.style.filter = "brightness(1.05)";
+    });
+
+    coolButton.addEventListener("mouseleave", () => {
+      coolButton.style.transform = "";
+      coolButton.style.boxShadow = "0 10px 24px rgba(0, 91, 187, .35)";
+      coolButton.style.filter = "";
+    });
+
+    coolButton.addEventListener("click", () => {
+      showOverlay("cool button");
+      window.setTimeout(removeOverlay, 1400);
+    });
+
+    document.documentElement.appendChild(coolButton);
+  }
+
   function sanitizeName(value, fallback = "file") {
     return String(value || fallback)
       .trim()
@@ -62,123 +87,76 @@
       .slice(0, 120) || fallback;
   }
 
-  function normalizeExtension(value) {
-    const extension = String(value || "").toLowerCase();
-    return extension === "jpeg" ? "jpg" : extension;
-  }
-
-  function safeDecode(value) {
-    try {
-      return decodeURIComponent(value);
-    } catch (error) {
-      return value;
-    }
-  }
-
-  function getTextExtension(value) {
-    const match = String(value || "").match(TEXT_EXTENSION_RE);
-    return normalizeExtension(match?.[2] || "");
-  }
-
-  function getUrlExtension(value) {
-    const raw = String(value || "").trim();
-    if (!raw || /^(javascript|mailto|tel):/i.test(raw)) return "";
-
-    const dataMatch = raw.match(/^data:image\/(png|jpe?g);/i);
-    if (dataMatch) return normalizeExtension(dataMatch[1]);
-
-    try {
-      const url = new URL(raw, location.href);
-      const decodedPath = safeDecode(`${url.pathname}${url.search}`);
-      const match = decodedPath.match(EXTENSION_RE);
-      return normalizeExtension(match?.[1] || "");
-    } catch (error) {
-      return getTextExtension(raw);
-    }
-  }
-
-  function getFileInfo(urlValue, textValue = "") {
-    const extension = getUrlExtension(urlValue) || getTextExtension(textValue);
-    if (extension === "pdf") return { type: "pdf", extension: "pdf" };
-    if (IMAGE_EXTENSIONS.has(extension)) return { type: "image", extension };
-    return null;
-  }
-
-  function getFilenameLike(value) {
-    const match = String(value || "").trim().match(TEXT_EXTENSION_RE);
-    return match?.[1]?.trim() || "";
-  }
-
-  function getQueryFilename(url) {
-    for (const key of ["filename", "fileName", "name", "download", "file"]) {
-      const value = url.searchParams.get(key);
-      if (getTextExtension(value)) {
-        return String(value).split(/[\\/]/).pop();
-      }
-    }
-
-    return "";
-  }
-
-  function getFilenameFromUrl(urlValue, fallback) {
-    const raw = String(urlValue || "").trim();
-    if (!raw || /^data:/i.test(raw)) return fallback;
-
-    try {
-      const url = new URL(raw, location.href);
-      const queryName = getQueryFilename(url);
-      if (queryName) return queryName;
-
-      const pathName = safeDecode(url.pathname).split("/").pop();
-      return pathName || fallback;
-    } catch (error) {
-      return fallback;
-    }
-  }
-
-  function ensureExtension(name, extension) {
-    if (getTextExtension(name)) return name;
-    return `${name || "file"}.${extension}`;
-  }
-
   function getHref(anchor) {
     const href = anchor?.getAttribute?.("href") || "";
     return href.trim();
   }
 
-  function isUsableUrl(value) {
-    const raw = String(value || "").trim();
-    return Boolean(raw) && !raw.startsWith("#") && !/^(javascript|mailto|tel):/i.test(raw);
-  }
-
-  function getElementText(element) {
-    if (!element) return "";
-
-    return [
-      element.getAttribute?.("download"),
-      element.getAttribute?.("aria-label"),
-      element.getAttribute?.("title"),
-      element.getAttribute?.("alt"),
-      element.textContent
-    ].filter(Boolean).join(" ");
+  function isPdfAnchor(anchor) {
+    if (!anchor) return false;
+    const href = getHref(anchor);
+    const text = anchor.textContent || "";
+    return PDF_RE.test(href) || /\.pdf(?:\s|$)/i.test(text);
   }
 
   function isFileAnchor(anchor) {
     if (!anchor) return false;
     const href = getHref(anchor);
-    return isUsableUrl(href) && Boolean(getFileInfo(href, getElementText(anchor)));
+    const text = anchor.textContent || "";
+    return FILE_RE.test(href) || /\.(?:pdf|jpe?g|png|gif|webp|bmp|tiff?)(?:\s|$)/i.test(text);
   }
 
-  function fullUrl(value) {
-    return new URL(value, location.href).href;
+  function fullUrl(anchor) {
+    return new URL(getHref(anchor), location.origin).href;
   }
 
-  function countFiles(root) {
-    const anchors = [...root.querySelectorAll?.('a[href]') || []].filter(isFileAnchor).length;
-    const images = [...root.querySelectorAll?.('img') || []].filter(img => getImageCandidate(img)).length;
-    const mediaBoxes = [...root.querySelectorAll?.('[mediabox_src], [data-mediabox-src], [data-mediabox_src], [data-media-src], [data-preview-src]') || []]
-      .filter(element => getMediaBoxCandidate(element)).length;
-    return anchors + images + mediaBoxes;
+  function absoluteUrl(value) {
+    if (!value || /^data:/i.test(value)) return "";
+    try {
+      return new URL(value, location.href).href;
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function fileNameFromUrl(url, fallback) {
+    try {
+      const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || "");
+      return sanitizeName(name, fallback);
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function extensionFromUrl(url) {
+    const match = String(url || "").match(/\.(pdf|jpe?g|png|gif|webp|bmp|tiff?)(?:[?#].*)?$/i);
+    return match ? `.${match[1].toLowerCase()}` : "";
+  }
+
+  function ensureFileExtension(name, url, fallbackName) {
+    const sanitized = sanitizeName(name, fallbackName);
+    if (FILE_RE.test(sanitized)) return sanitized;
+
+    const extension = extensionFromUrl(url) || extensionFromUrl(fallbackName);
+    return extension ? `${sanitized}${extension}` : sanitized;
+  }
+
+  function imageUrlFromElement(img) {
+    const src =
+      img.currentSrc ||
+      img.getAttribute("src") ||
+      img.getAttribute("data-src") ||
+      img.getAttribute("data-original") ||
+      img.getAttribute("data-url");
+
+    const url = absoluteUrl(src);
+    if (!url || /\.svg(?:[?#].*)?$/i.test(url)) return "";
+
+    const width = img.naturalWidth || img.width || img.clientWidth;
+    const height = img.naturalHeight || img.height || img.clientHeight;
+    if (width && height && (width < 40 || height < 40)) return "";
+
+    return url;
   }
 
   function getConversationRoot(startNode) {
@@ -202,161 +180,58 @@
 
     if (likelyRoot) return likelyRoot;
 
-    // Fallback: climb ancestors and choose the closest ancestor containing at least one downloadable file.
+    // Fallback: climb ancestors and choose the closest ancestor containing at least one file.
     let node = start;
     let lastUseful = start;
     while (node && node !== document.body && node !== document.documentElement) {
-      if (countFiles(node) > 0) lastUseful = node;
+      const fileCount =
+        [...node.querySelectorAll?.('a[href]') || []].filter(isFileAnchor).length +
+        [...node.querySelectorAll?.('img') || []].filter(imageUrlFromElement).length;
+      if (fileCount > 0) lastUseful = node;
       node = node.parentElement;
     }
 
     return lastUseful || document.body;
   }
 
-  function addFile(map, urlValue, info, rawName) {
-    if (!isUsableUrl(urlValue) || !info) return;
-
-    let url;
-    try {
-      url = fullUrl(urlValue);
-    } catch (error) {
-      return;
-    }
-
-    if (map.has(url)) return;
-
-    const fallbackName = `commbox-${info.type}.${info.extension}`;
-    const filename = ensureExtension(rawName || getFilenameFromUrl(url, fallbackName), info.extension);
-    map.set(url, {
-      url,
-      type: info.type,
-      rawName: sanitizeName(filename, fallbackName)
-    });
-  }
-
-  function parseSrcset(srcset) {
-    return String(srcset || "")
-      .split(",")
-      .map(part => part.trim().split(/\s+/)[0])
-      .filter(Boolean);
-  }
-
-  function getImageCandidate(img) {
-    if (!img) return null;
-
-    const text = getElementText(img);
-    const candidates = [
-      ...IMAGE_ATTRIBUTE_NAMES.map(name => img.getAttribute?.(name)),
-      img.currentSrc,
-      ...parseSrcset(img.getAttribute?.("data-srcset")),
-      ...parseSrcset(img.getAttribute?.("srcset"))
-    ].filter(Boolean);
-
-    for (const candidate of candidates) {
-      const info = getFileInfo(candidate, text);
-      if (info?.type === "image") {
-        return { url: candidate, info };
-      }
-    }
-
-    return null;
-  }
-
-  function getMediaBoxCandidate(element) {
-    if (!element) return null;
-
-    const text = getElementText(element);
-    const candidates = MEDIA_BOX_ATTRIBUTE_NAMES
-      .map(name => element.getAttribute?.(name))
-      .filter(Boolean);
-
-    for (const candidate of candidates) {
-      const info = getFileInfo(candidate, text);
-      if (info) {
-        return { url: candidate, info };
-      }
-    }
-
-    return null;
-  }
-
-  function getElementFilename(element, url, fallback) {
-    const names = [
-      element.getAttribute?.("download"),
-      element.getAttribute?.("title"),
-      element.getAttribute?.("aria-label"),
-      element.getAttribute?.("alt"),
-      element.textContent
-    ];
-
-    for (const name of names) {
-      const filename = getFilenameLike(name);
-      if (filename) return filename;
-    }
-
-    return getFilenameFromUrl(url, fallback);
-  }
-
-  function collectInlineBackgroundImages(root, map) {
-    const elements = [...root.querySelectorAll('[style]')];
-
-    for (const element of elements) {
-      const style = element.getAttribute("style") || "";
-      if (!/\.(jpe?g|png)\b/i.test(style)) continue;
-
-      const urls = [...style.matchAll(/url\((["']?)(.*?)\1\)/gi)].map(match => match[2]);
-
-      for (const url of urls) {
-        const info = getFileInfo(url);
-        if (info?.type === "image") {
-          addFile(map, url, info, getFilenameFromUrl(url, `commbox-image.${info.extension}`));
-        }
-      }
-    }
-  }
-
   function collectFiles(root) {
     const map = new Map();
+    const addFile = (url, rawName, fallbackName) => {
+      if (!url || !/^https?:|^blob:/i.test(url)) return;
+      const name = rawName || fileNameFromUrl(url, fallbackName);
+
+      map.set(url, {
+        url,
+        rawName: ensureFileExtension(name, url, fallbackName)
+      });
+    };
+
     const anchors = [...root.querySelectorAll('a[href]')].filter(isFileAnchor);
+    for (const a of anchors) {
+      const url = fullUrl(a);
+      const rawName =
+        (a.textContent || "").trim().split('/').pop() ||
+        decodeURIComponent(new URL(url).pathname.split('/').pop()) ||
+        "commbox-file";
 
-    for (const anchor of anchors) {
-      const href = getHref(anchor);
-      const info = getFileInfo(href, getElementText(anchor));
-      if (!info) continue;
-
-      addFile(
-        map,
-        href,
-        info,
-        getElementFilename(anchor, href, `commbox-${info.type}.${info.extension}`)
-      );
+      addFile(url, rawName, PDF_RE.test(url) ? "commbox-file.pdf" : "commbox-image.jpg");
     }
 
-    for (const img of root.querySelectorAll('img')) {
-      const candidate = getImageCandidate(img);
-      if (!candidate) continue;
+    let imageIndex = 1;
+    const images = [...root.querySelectorAll('img')];
+    for (const img of images) {
+      const url = imageUrlFromElement(img);
+      if (!url) continue;
 
-      addFile(
-        map,
-        candidate.url,
-        candidate.info,
-        getElementFilename(img, candidate.url, `commbox-image.${candidate.info.extension}`)
-      );
+      const nameFromPage =
+        img.getAttribute("alt") ||
+        img.getAttribute("title") ||
+        img.closest?.('[aria-label]')?.getAttribute("aria-label") ||
+        `commbox-image-${String(imageIndex).padStart(2, "0")}.jpg`;
+
+      addFile(url, nameFromPage, `commbox-image-${String(imageIndex).padStart(2, "0")}.jpg`);
+      imageIndex += 1;
     }
-
-    for (const element of root.querySelectorAll('[mediabox_src], [data-mediabox-src], [data-mediabox_src], [data-media-src], [data-preview-src]')) {
-      const candidate = getMediaBoxCandidate(element);
-      if (!candidate) continue;
-
-      addFile(
-        map,
-        candidate.url,
-        candidate.info,
-        getElementFilename(element, candidate.url, `commbox-${candidate.info.type}.${candidate.info.extension}`)
-      );
-    }
-
-    collectInlineBackgroundImages(root, map);
 
     return [...map.values()];
   }
@@ -381,20 +256,9 @@
     });
   }
 
-  function formatFileSummary(files) {
-    const pdfCount = files.filter(file => file.type === "pdf").length;
-    const imageCount = files.filter(file => file.type === "image").length;
-    const parts = [];
-
-    if (pdfCount) parts.push(`${pdfCount} PDF file(s)`);
-    if (imageCount) parts.push(`${imageCount} image file(s)`);
-
-    return parts.join(" and ") || "0 files";
-  }
-
   function armPicker() {
     armed = true;
-    showOverlay("File picker active: click one file/message in the target conversation. Hold Alt while clicking to open tabs instead of downloading.");
+    showOverlay("File picker active: click one PDF, image, or message in the target conversation. Hold Alt while clicking to open files in tabs instead of downloading.");
   }
 
   function disarmPicker() {
@@ -413,39 +277,39 @@
     const clickedFile = clickedElement?.closest?.('a[href]');
     const anchorPoint = isFileAnchor(clickedFile) ? clickedFile : clickedElement;
     const root = getConversationRoot(anchorPoint);
-    const files = collectFiles(root);
+    const filesToDownload = collectFiles(root);
 
     disarmPicker();
 
-    if (!files.length) {
-      alert("No PDFs or JPG/PNG images found in the selected conversation area.");
+    if (!filesToDownload.length) {
+      alert("No PDFs or images found in the selected conversation area.");
       return;
     }
 
     if (event.altKey) {
       chrome.runtime.sendMessage({
-        type: "OPEN_COMMB0X_FILES",
-        urls: files.map(file => file.url)
+        type: "OPEN_COMMB0X_PDFS",
+        urls: filesToDownload.map(file => file.url)
       });
-      alert(`Opening ${formatFileSummary(files)} in background tabs.`);
+      alert(`Opening ${filesToDownload.length} file(s) in background tabs.`);
       return;
     }
 
-    const downloadFiles = prepareDownloadFiles(files, root);
+    const files = prepareDownloadFiles(filesToDownload, root);
     chrome.runtime.sendMessage({
-      type: "DOWNLOAD_COMMB0X_FILES",
-      files: downloadFiles
+      type: "DOWNLOAD_COMMB0X_PDFS",
+      files
     });
 
-    alert(`Downloading ${formatFileSummary(files)} from this conversation.`);
+    alert(`Downloading ${files.length} file(s) from this conversation.`);
   }
 
   document.addEventListener("click", handleClick, true);
+  addCoolButton();
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type === "ARM_COMMB0X_FILE_PICKER" || message?.type === "ARM_COMMB0X_PDF_PICKER") {
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type === "ARM_COMMB0X_PDF_PICKER") {
       armPicker();
-      sendResponse?.({ armed: true });
     }
   });
 })();
